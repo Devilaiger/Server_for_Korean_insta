@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 
 open class MoviesmodProvider : MainAPI() {
-    override var mainUrl = "https://moviesmod.blue"
+    override var mainUrl = "https://moviesmod.army"
     override var name = "Moviesmod"
     override val hasMainPage = true
     override var lang = "en"

@@ -36,7 +36,7 @@ import org.jsoup.nodes.Element
 
 class MultiMoviesProvider : MainAPI() { // all providers must be an instance of MainAPI
     override var mainUrl: String = runBlocking {
-        MultiMoviesProviderPlugin.getDomains()?.MultiMovies ?: "https://multimovies.autos"
+        MultiMoviesProviderPlugin.getDomains()?.MultiMovies ?: "https://Multimovies.wtf"
     }
     override var name = "MultiMovies"
     override val hasMainPage = true

@@ -23,7 +23,7 @@ import kotlinx.coroutines.runBlocking
 
 class UHDmoviesProvider : MainAPI() { // all providers must be an instance of MainAPI
     override var mainUrl: String = runBlocking {
-        UHDmoviesProviderPlugin.getDomains()?.UHDMovies ?: "https://uhdmovies.rip"
+        UHDmoviesProviderPlugin.getDomains()?.UHDMovies ?: "https://uhdmovies.food"
     }
     override var name = "UHDmovies"
     override val hasMainPage = true

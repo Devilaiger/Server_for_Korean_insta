@@ -1,13 +1,81 @@
 package com.seoulentertainment.sometv
 
-import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.utils.*
-import com.lagradost.cloudstream3.network.WebViewResolver
+import com.seoulentertainment.app.*
+import com.seoulentertainment.app.utils.*
+import com.seoulentertainment.app.network.WebViewResolver
 import org.jsoup.nodes.Element
 import android.util.Log
+import com.lagradost.nicehttp.NiceResponse
+
 
 class SomeTVProvider : MainAPI() {
-    override var mainUrl = "https://sometv128.top"
+    companion object {
+        private var resolvedUrl: String? = null
+        private val domains = listOf(
+            "https://sometv129.top",
+            "https://sometv128.top",
+            "https://sometv127`.top",
+            "https://sometv130.top",
+            "https://sometv131.top"
+        )
+
+        private suspend fun resolveUrl(force: Boolean = false): String {
+            if (!force) {
+                resolvedUrl?.let { return it }
+            }
+            for (domain in domains) {
+                try {
+                    val response = app.get(domain, timeout = 5000L)
+                    if (response.code == 200) {
+                        resolvedUrl = domain
+                        Log.i("SomeTV", "Successfully resolved working domain: $domain")
+                        return domain
+                    }
+                } catch (e: Exception) {
+                    Log.w("SomeTV", "Domain check failed for $domain: ${e.message}")
+                }
+            }
+            val fallback = domains.first()
+            resolvedUrl = fallback
+            Log.w("SomeTV", "All domains failed or timed out. Falling back to default: $fallback")
+            return fallback
+        }
+
+        private fun String.fixUrl(resolved: String): String {
+            for (domain in domains) {
+                if (this.startsWith(domain)) {
+                    return this.replaceFirst(domain, resolved)
+                }
+            }
+            return this
+        }
+    }
+
+    private suspend fun safeGet(url: String): NiceResponse {
+        var resolved = resolveUrl()
+        var targetUrl = url.fixUrl(resolved)
+        return try {
+            val res = app.get(targetUrl)
+            if (res.code == 200) {
+                res
+            } else {
+                Log.w("SomeTV", "GET request to $targetUrl failed with code ${res.code}. Forcing domain re-resolution.")
+                resolved = resolveUrl(force = true)
+                app.get(url.fixUrl(resolved))
+            }
+        } catch (e: Exception) {
+            Log.w("SomeTV", "GET request to $targetUrl failed with exception: ${e.message}. Forcing domain re-resolution.")
+            resolved = resolveUrl(force = true)
+            app.get(url.fixUrl(resolved))
+        }
+    }
+
+    override var mainUrl: String
+        get() = resolvedUrl ?: "https://sometv129.top"
+        set(value) {
+            resolvedUrl = value
+        }
+
     override var name = "SomeTV"
     override var lang = "ko"
     override val hasMainPage = true
@@ -16,11 +84,12 @@ class SomeTVProvider : MainAPI() {
         TvType.Movie
     )
 
-    override val mainPage = mainPageOf(
-        "$mainUrl/video?category1=2" to "Korean Drama",
-        "$mainUrl/video?category1=1" to "Korean Movies",
-        "$mainUrl/" to "Latest"
-    )
+    override val mainPage: List<MainPageData>
+        get() = mainPageOf(
+            "$mainUrl/video?category1=2" to "Korean Drama",
+            "$mainUrl/video?category1=1" to "Korean Movies",
+            "$mainUrl/" to "Latest"
+        )
 
     override suspend fun getMainPage(
         page: Int,
@@ -28,7 +97,7 @@ class SomeTVProvider : MainAPI() {
     ): HomePageResponse {
         val url = if (page == 1) request.data
                   else "${request.data}&page=$page"
-        val doc = app.get(url).document
+        val doc = safeGet(url).document
         val items = doc.select("div.video-card a[href*=\"/view/\"]")
             .mapNotNull { it.toSearchResult() }
         return newHomePageResponse(request.name, items)
@@ -38,28 +107,21 @@ class SomeTVProvider : MainAPI() {
         val href = absUrl("href").ifEmpty { return null }
         val title = selectFirst("h4")?.text() ?: return null
         val poster = selectFirst("img")?.attr("src")
-        val epBadge = selectFirst("div.absolute")?.text()
-        val epNum = epBadge?.removePrefix("E")
-            ?.split(".")
-            ?.getOrNull(0)
-            ?.toIntOrNull()
         return newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
             this.posterUrl = poster
-            this.episodes = epNum
         }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val doc = app.get(
-            "$mainUrl/search?q=${query.replace(" ", "+")}"
-        ).document
+        val url = "$mainUrl/search?q=${query.replace(" ", "+")}"
+        val doc = safeGet(url).document
         return doc.select("div.video-card a[href*=\"/view/\"]")
             .mapNotNull { it.toSearchResult() }
     }
 
     override suspend fun load(url: String): LoadResponse {
         val baseUrl = url.split("?")[0]
-        val doc = app.get(baseUrl).document
+        val doc = safeGet(baseUrl).document
 
         val title = doc.selectFirst("h1")?.text()
             ?: doc.selectFirst("h2")?.text()
@@ -109,8 +171,7 @@ class SomeTVProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         Log.i("SomeTV", "loadLinks called with data: $data")
-
-        val doc = app.get(data).document
+        val doc = safeGet(data).document
         val iframeSrc = doc.selectFirst("iframe")?.absUrl("src")
             ?: doc.selectFirst("div.video-player iframe")?.absUrl("src")
             ?: run {
@@ -129,7 +190,8 @@ class SomeTVProvider : MainAPI() {
         // is not used by ExoPlayer — it's intercepted in SeoulEntertainmentIPlayer.
 
         val resolver = WebViewResolver(
-            interceptUrl = Regex(".*goodstream\\.one.*master\\.m3u8.*")
+            interceptUrl = Regex(".*goodstream\\.one.*master\\.m3u8.*"),
+            useOkhttp = false
         )
         val (m3u8Request, _) = resolver.resolveUsingWebView(url = iframeSrc)
 

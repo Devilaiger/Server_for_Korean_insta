@@ -24,6 +24,8 @@ class AllMovieLandProvider : MainAPI() { // all providers must be an instance of
         TvType.TvSeries,
         TvType.Cartoon
     )
+    override var sequentialMainPage = true
+    override var sequentialMainPageDelay: Long = 800L
 
     private var sessionCookies: Map<String, String>? = null
 
