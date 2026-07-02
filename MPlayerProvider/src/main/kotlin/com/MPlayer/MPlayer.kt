@@ -46,7 +46,10 @@ class MPlayer : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val res = app.get(mainUrl)
-        userID = res.okhttpResponse.headers.getCookies()["UserID"]
+        val httpUrl = res.okhttpResponse.request.url
+        val cookies = okhttp3.Cookie.parseAll(httpUrl, res.okhttpResponse.headers)
+        userID = cookies.firstOrNull { it.name.equals("UserID", ignoreCase = true) }?.value
+            ?: app.baseClient.cookieJar.loadForRequest(httpUrl).firstOrNull { it.name.equals("UserID", ignoreCase = true) }?.value
             ?: throw ErrorLoadingException("load fail, geo blocked")
 
         val dramaResponse = app.get(
